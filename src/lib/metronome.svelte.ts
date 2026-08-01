@@ -18,6 +18,8 @@ interface QueuedBeat {
  */
 export class Metronome {
 	bpm = $state(100);
+	/** Added to the base tempo at the start of each new round (round 1 uses base BPM). */
+	bpmIncreasePerRound = $state(0);
 	beatsPerMeasure = $state(4);
 	accentFirstBeat = $state(false);
 	workSeconds = $state(60);
@@ -43,6 +45,13 @@ export class Metronome {
 
 	get isRunning(): boolean {
 		return this.phase !== 'idle';
+	}
+
+	/** Tempo used for scheduling and display; grows with round when increase is set. */
+	get effectiveBpm(): number {
+		if (this.currentRound < 1) return this.bpm;
+		const roundsAhead = this.currentRound - 1;
+		return Math.min(300, Math.max(30, this.bpm + roundsAhead * this.bpmIncreasePerRound));
 	}
 
 	start(): void {
@@ -132,7 +141,7 @@ export class Metronome {
 			const accent = this.accentFirstBeat && beatInMeasure === 1;
 			this.#scheduleClick(this.#nextBeatTime, accent);
 			this.#queuedBeats.push({ beatInMeasure, ctxTime: this.#nextBeatTime });
-			this.#nextBeatTime += 60 / this.bpm;
+			this.#nextBeatTime += 60 / this.effectiveBpm;
 			this.#beatCounter += 1;
 		}
 	}

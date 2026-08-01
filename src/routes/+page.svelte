@@ -73,7 +73,7 @@
 				{m.phase === 'idle' ? `${m.bpm}` : formatMs(m.phaseRemainingMs)}
 			</div>
 			<div class="text-surface-500 text-sm">
-				{m.phase === 'idle' ? i18n.dict.bpm : `${m.bpm} ${i18n.dict.bpm}`}
+				{m.phase === 'idle' ? i18n.dict.bpm : `${m.effectiveBpm} ${i18n.dict.bpm}`}
 			</div>
 		</div>
 
@@ -157,6 +157,34 @@
 			</Slider>
 		</div>
 
+		<!-- BPM increase per round -->
+		<label class="flex flex-col gap-1.5">
+			<span class="text-sm font-medium">{i18n.dict.bpm_increase_per_round}</span>
+			<input
+				type="number"
+				min="0"
+				max="50"
+				step="1"
+				inputmode="numeric"
+				class="input preset-tonal-surface"
+				value={m.bpmIncreasePerRound}
+				disabled={m.isRunning}
+				oninput={(e) => {
+					const n = +e.currentTarget.value;
+					if (Number.isFinite(n) && Number.isInteger(n) && n >= 0 && n <= 50) {
+						m.bpmIncreasePerRound = n;
+					}
+				}}
+				onchange={(e) => {
+					const raw = e.currentTarget.value.trim();
+					const parsed = raw === '' ? 0 : +raw;
+					const next = Number.isFinite(parsed) ? clampInt(parsed, 0, 50) : 0;
+					m.bpmIncreasePerRound = next;
+					e.currentTarget.value = String(next);
+				}}
+			/>
+		</label>
+
 		<!-- Beats per measure -->
 		<div class="flex flex-col gap-2">
 			<span class="text-sm font-medium">{i18n.dict.beats_per_measure}</span>
@@ -208,12 +236,12 @@
 				<span class="text-sm font-medium">{i18n.dict.break_duration}</span>
 				<input
 					type="number"
-					min="0"
+					min="5"
 					max="3600"
 					class="input preset-tonal-surface"
 					value={m.breakSeconds}
 					disabled={m.isRunning}
-					oninput={(e) => (m.breakSeconds = clampInt(+e.currentTarget.value, 0, 3600))}
+					oninput={(e) => (m.breakSeconds = clampInt(+e.currentTarget.value, 5, 3600))}
 				/>
 			</label>
 		</div>
