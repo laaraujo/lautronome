@@ -81,7 +81,7 @@
 		<div class="flex justify-center gap-2">
 			{#each Array.from({ length: m.beatsPerMeasure }) as _, i (i)}
 				{@const beatNum = i + 1}
-				{@const active = m.phase === 'work' && m.currentBeat === beatNum}
+				{@const active = m.phase === 'work' && !m.inGapSilence && m.currentBeat === beatNum}
 				{@const accent = beatNum === 1}
 				<div
 					class="size-3 rounded-full transition-all duration-100"
@@ -89,9 +89,15 @@
 					class:bg-surface-300-700={!active && !accent}
 					class:bg-surface-400-600={!active && accent}
 					class:scale-150={active}
+					class:opacity-40={m.phase === 'work' && m.inGapSilence}
 				></div>
 			{/each}
 		</div>
+		{#if m.phase === 'work' && m.gapClickEnabled}
+			<p class="text-surface-500 text-center text-xs tracking-wide uppercase">
+				{m.inGapSilence ? i18n.dict.gap_silent : i18n.dict.gap_audible}
+			</p>
+		{/if}
 
 		<!-- Phase progress bar -->
 		<Progress value={phaseProgressPct} max={100} class="grid gap-2">
@@ -216,6 +222,82 @@
 				</Switch.Control>
 				<Switch.HiddenInput />
 			</Switch>
+		</div>
+
+		<!-- Gap click -->
+		<div class="flex flex-col gap-4">
+			<div class="flex items-center justify-between gap-3">
+				<div class="flex flex-col gap-0.5">
+					<span class="text-sm font-medium">{i18n.dict.gap_click}</span>
+					<span class="text-surface-500 text-xs">{i18n.dict.gap_click_hint}</span>
+				</div>
+				<Switch
+					checked={m.gapClickEnabled}
+					disabled={m.isRunning}
+					onCheckedChange={(d) => (m.gapClickEnabled = d.checked)}
+				>
+					<Switch.Control>
+						<Switch.Thumb />
+					</Switch.Control>
+					<Switch.HiddenInput />
+				</Switch>
+			</div>
+			{#if m.gapClickEnabled}
+				<div class="grid grid-cols-2 gap-4">
+					<label class="flex flex-col gap-1.5">
+						<span class="text-sm font-medium">{i18n.dict.gap_audible_bars}</span>
+						<input
+							type="number"
+							min="1"
+							max="16"
+							step="1"
+							inputmode="numeric"
+							class="input preset-tonal-surface"
+							value={m.gapClickAudibleBars}
+							disabled={m.isRunning}
+							oninput={(e) => {
+								const n = +e.currentTarget.value;
+								if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 16) {
+									m.gapClickAudibleBars = n;
+								}
+							}}
+							onchange={(e) => {
+								const raw = e.currentTarget.value.trim();
+								const parsed = raw === '' ? 1 : +raw;
+								const next = Number.isFinite(parsed) ? clampInt(parsed, 1, 16) : 1;
+								m.gapClickAudibleBars = next;
+								e.currentTarget.value = String(next);
+							}}
+						/>
+					</label>
+					<label class="flex flex-col gap-1.5">
+						<span class="text-sm font-medium">{i18n.dict.gap_silent_bars}</span>
+						<input
+							type="number"
+							min="1"
+							max="16"
+							step="1"
+							inputmode="numeric"
+							class="input preset-tonal-surface"
+							value={m.gapClickSilentBars}
+							disabled={m.isRunning}
+							oninput={(e) => {
+								const n = +e.currentTarget.value;
+								if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 16) {
+									m.gapClickSilentBars = n;
+								}
+							}}
+							onchange={(e) => {
+								const raw = e.currentTarget.value.trim();
+								const parsed = raw === '' ? 1 : +raw;
+								const next = Number.isFinite(parsed) ? clampInt(parsed, 1, 16) : 1;
+								m.gapClickSilentBars = next;
+								e.currentTarget.value = String(next);
+							}}
+						/>
+					</label>
+				</div>
+			{/if}
 		</div>
 
 		<!-- Round / break durations -->

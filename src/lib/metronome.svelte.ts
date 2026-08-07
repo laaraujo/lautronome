@@ -3,6 +3,7 @@ export type MetronomePhase = 'idle' | 'work' | 'break';
 interface QueuedBeat {
 	beatInMeasure: number;
 	ctxTime: number;
+	silent: boolean;
 }
 
 /**
@@ -22,6 +23,12 @@ export class Metronome {
 	bpmIncreasePerRound = $state(0);
 	beatsPerMeasure = $state(4);
 	accentFirstBeat = $state(false);
+	/** Alternate audible bars with silent bars to train internal time. */
+	gapClickEnabled = $state(false);
+	/** Bars that sound before each silent gap (1–16). */
+	gapClickAudibleBars = $state(1);
+	/** Bars of silence after the audible stretch (1–16). */
+	gapClickSilentBars = $state(1);
 	workSeconds = $state(60);
 	breakSeconds = $state(30);
 	totalRounds = $state(4);
@@ -30,6 +37,8 @@ export class Metronome {
 	phase = $state<MetronomePhase>('idle');
 	currentRound = $state(0);
 	currentBeat = $state(0);
+	/** True while the current beat falls in a gap-click silent stretch. */
+	inGapSilence = $state(false);
 	phaseRemainingMs = $state(0);
 	phaseTotalMs = $state(0);
 
@@ -69,6 +78,7 @@ export class Metronome {
 		this.phase = 'idle';
 		this.currentRound = 0;
 		this.currentBeat = 0;
+		this.inGapSilence = false;
 		this.phaseRemainingMs = 0;
 		this.phaseTotalMs = 0;
 		this.#queuedBeats = [];
@@ -84,6 +94,7 @@ export class Metronome {
 		if (!ctx) return;
 		this.phase = 'work';
 		this.currentBeat = 0;
+		this.inGapSilence = false;
 		this.#beatCounter = 0;
 		this.#queuedBeats = [];
 
@@ -102,6 +113,7 @@ export class Metronome {
 		if (this.#scheduleInterval) clearInterval(this.#scheduleInterval);
 		this.#scheduleInterval = null;
 		this.currentBeat = 0;
+		this.inGapSilence = false;
 		this.#queuedBeats = [];
 
 		const isLast = !this.infiniteRounds && this.currentRound >= this.totalRounds;
@@ -131,6 +143,15 @@ export class Metronome {
 		this.#startWorkPhase();
 	}
 
+	/** Whether beat index `n` (0-based from phase start) should sound. */
+	#isAudibleBeat(n: number): boolean {
+		if (!this.gapClickEnabled) return true;
+		const audible = Math.max(1, this.gapClickAudibleBars) * this.beatsPerMeasure;
+		const silent = Math.max(1, this.gapClickSilentBars) * this.beatsPerMeasure;
+		const cycle = audible + silent;
+		return n % cycle < audible;
+	}
+
 	#scheduler(): void {
 		const ctx = this.#ctx;
 		if (!ctx) return;
@@ -138,9 +159,12 @@ export class Metronome {
 		while (this.#nextBeatTime < lookaheadHorizon) {
 			if (this.#nextBeatTime >= this.#phaseEndsAtCtx) break;
 			const beatInMeasure = (this.#beatCounter % this.beatsPerMeasure) + 1;
-			const accent = this.accentFirstBeat && beatInMeasure === 1;
-			this.#scheduleClick(this.#nextBeatTime, accent);
-			this.#queuedBeats.push({ beatInMeasure, ctxTime: this.#nextBeatTime });
+			const silent = !this.#isAudibleBeat(this.#beatCounter);
+			if (!silent) {
+				const accent = this.accentFirstBeat && beatInMeasure === 1;
+				this.#scheduleClick(this.#nextBeatTime, accent);
+			}
+			this.#queuedBeats.push({ beatInMeasure, ctxTime: this.#nextBeatTime, silent });
 			this.#nextBeatTime += 60 / this.effectiveBpm;
 			this.#beatCounter += 1;
 		}
@@ -166,7 +190,10 @@ export class Metronome {
 		if (!ctx) return;
 		while (this.#queuedBeats.length > 0 && this.#queuedBeats[0].ctxTime <= ctx.currentTime) {
 			const beat = this.#queuedBeats.shift();
-			if (beat) this.currentBeat = beat.beatInMeasure;
+			if (beat) {
+				this.currentBeat = beat.beatInMeasure;
+				this.inGapSilence = beat.silent;
+			}
 		}
 		this.phaseRemainingMs = Math.max(0, this.#phaseEndsAtPerf - performance.now());
 	}
