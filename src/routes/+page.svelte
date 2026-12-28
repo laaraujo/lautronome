@@ -62,9 +62,13 @@
 	<section class="card preset-filled-surface-100-900 flex flex-col gap-4 p-6">
 		<div class="flex items-baseline justify-end">
 			<span class="text-surface-500 text-xs tracking-widest uppercase">
-				{m.phase === 'idle'
-					? i18n.dict.round_x_of_y("-", totalLabel)
-					: i18n.dict.round_x_of_y(m.currentRound, totalLabel)}
+				{#if m.isContinuous}
+					{m.phase === 'idle' ? i18n.dict.continuous : i18n.dict.continuous_running}
+				{:else if m.phase === 'idle'}
+					{i18n.dict.round_x_of_y("-", totalLabel)}
+				{:else}
+					{i18n.dict.round_x_of_y(m.currentRound, totalLabel)}
+				{/if}
 			</span>
 		</div>
 
@@ -100,11 +104,13 @@
 		{/if}
 
 		<!-- Phase progress bar -->
-		<Progress value={phaseProgressPct} max={100} class="grid gap-2">
-			<Progress.Track class="bg-surface-200-800 h-1.5">
-				<Progress.Range class={m.phase === 'break' ? 'bg-warning-500' : 'bg-primary-500'} />
-			</Progress.Track>
-		</Progress>
+		{#if !m.isContinuous}
+			<Progress value={phaseProgressPct} max={100} class="grid gap-2">
+				<Progress.Track class="bg-surface-200-800 h-1.5">
+					<Progress.Range class={m.phase === 'break' ? 'bg-warning-500' : 'bg-primary-500'} />
+				</Progress.Track>
+			</Progress>
+		{/if}
 
 		<button
 			type="button"
@@ -174,7 +180,7 @@
 				inputmode="numeric"
 				class="input preset-tonal-surface"
 				value={m.bpmIncreasePerRound}
-				disabled={m.isRunning}
+				disabled={m.isRunning || m.isContinuous}
 				oninput={(e) => {
 					const n = +e.currentTarget.value;
 					if (Number.isFinite(n) && Number.isInteger(n) && n >= 0 && n <= 50) {
@@ -306,13 +312,14 @@
 				<span class="text-sm font-medium">{i18n.dict.round_duration}</span>
 				<input
 					type="number"
-					min="1"
+					min="0"
 					max="3600"
 					class="input preset-tonal-surface"
 					value={m.workSeconds}
 					disabled={m.isRunning}
-					oninput={(e) => (m.workSeconds = clampInt(+e.currentTarget.value, 1, 3600))}
+					oninput={(e) => (m.workSeconds = clampInt(+e.currentTarget.value, 0, 3600))}
 				/>
+				<span class="text-surface-500 text-xs">{i18n.dict.round_duration_hint}</span>
 			</label>
 			<label class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">{i18n.dict.break_duration}</span>
@@ -322,7 +329,7 @@
 					max="3600"
 					class="input preset-tonal-surface"
 					value={m.breakSeconds}
-					disabled={m.isRunning}
+					disabled={m.isRunning || m.isContinuous}
 					oninput={(e) => (m.breakSeconds = clampInt(+e.currentTarget.value, 5, 3600))}
 				/>
 			</label>
@@ -336,7 +343,7 @@
 					<span class="text-surface-500 text-xs">{i18n.dict.infinite}</span>
 					<Switch
 						checked={m.infiniteRounds}
-						disabled={m.isRunning}
+						disabled={m.isRunning || m.isContinuous}
 						onCheckedChange={(d) => (m.infiniteRounds = d.checked)}
 					>
 						<Switch.Control>
@@ -353,7 +360,7 @@
 				max="99"
 				class="input preset-tonal-surface"
 				value={m.totalRounds}
-				disabled={m.isRunning || m.infiniteRounds}
+				disabled={m.isRunning || m.infiniteRounds || m.isContinuous}
 				oninput={(e) => (m.totalRounds = clampInt(+e.currentTarget.value, 1, 99))}
 			/>
 		</div>

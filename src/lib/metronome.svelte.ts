@@ -50,10 +50,16 @@ export class Metronome {
 	#beatCounter = 0;
 	#phaseEndsAtCtx = 0;
 	#phaseEndsAtPerf = 0;
+	#phaseStartedAtPerf = 0;
 	#queuedBeats: QueuedBeat[] = [];
 
 	get isRunning(): boolean {
 		return this.phase !== 'idle';
+	}
+
+	/** Round duration 0 = continuous click until Stop (no breaks / rounds). */
+	get isContinuous(): boolean {
+		return this.workSeconds === 0;
 	}
 
 	/** Tempo used for scheduling and display; grows with round when increase is set. */
@@ -100,12 +106,21 @@ export class Metronome {
 
 		const startOffset = 0.1;
 		this.#nextBeatTime = ctx.currentTime + startOffset;
+		this.#scheduleInterval = setInterval(() => this.#scheduler(), 25);
+
+		if (this.isContinuous) {
+			this.#phaseEndsAtCtx = Number.POSITIVE_INFINITY;
+			this.#phaseStartedAtPerf = performance.now();
+			this.phaseTotalMs = 0;
+			this.phaseRemainingMs = 0;
+			return;
+		}
+
 		this.#phaseEndsAtCtx = ctx.currentTime + this.workSeconds + startOffset;
 		this.#phaseEndsAtPerf = performance.now() + this.workSeconds * 1000;
+		this.#phaseStartedAtPerf = performance.now();
 		this.phaseTotalMs = this.workSeconds * 1000;
 		this.phaseRemainingMs = this.workSeconds * 1000;
-
-		this.#scheduleInterval = setInterval(() => this.#scheduler(), 25);
 		this.#phaseTimeout = setTimeout(() => this.#endWorkPhase(), this.workSeconds * 1000);
 	}
 
@@ -133,6 +148,7 @@ export class Metronome {
 		this.phase = 'break';
 		this.currentBeat = 0;
 		this.#phaseEndsAtPerf = performance.now() + this.breakSeconds * 1000;
+		this.#phaseStartedAtPerf = performance.now();
 		this.phaseTotalMs = this.breakSeconds * 1000;
 		this.phaseRemainingMs = this.breakSeconds * 1000;
 		this.#phaseTimeout = setTimeout(() => this.#endBreakPhase(), this.breakSeconds * 1000);
@@ -195,7 +211,12 @@ export class Metronome {
 				this.inGapSilence = beat.silent;
 			}
 		}
-		this.phaseRemainingMs = Math.max(0, this.#phaseEndsAtPerf - performance.now());
+		if (this.isContinuous && this.phase === 'work') {
+			// Elapsed time (counting up); reused by the status display.
+			this.phaseRemainingMs = Math.max(0, performance.now() - this.#phaseStartedAtPerf);
+		} else {
+			this.phaseRemainingMs = Math.max(0, this.#phaseEndsAtPerf - performance.now());
+		}
 	}
 
 	#clearTimers(): void {
