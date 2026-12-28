@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { Slider, Switch, Progress } from '@skeletonlabs/skeleton-svelte';
 	import { Metronome } from '$lib/metronome.svelte';
 	import { i18n } from '$lib/i18n.svelte';
@@ -9,6 +9,19 @@
 	const m = new Metronome();
 
 	onDestroy(() => m.stop());
+
+	// Restore saved settings after mount (keeps prerendered HTML = first client
+	// render), then persist on every change. Saving is gated on `configLoaded`
+	// so the defaults never overwrite stored settings before they're read.
+	let configLoaded = $state(false);
+	onMount(() => {
+		m.loadConfig();
+		configLoaded = true;
+	});
+	$effect(() => {
+		// saveConfig() reads every setting, so this re-runs whenever one changes.
+		if (configLoaded) m.saveConfig();
+	});
 
 	const beatsPerMeasureOptions = [2, 3, 4, 6, 8] as const;
 

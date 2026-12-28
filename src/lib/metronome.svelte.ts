@@ -1,5 +1,25 @@
 export type MetronomePhase = 'idle' | 'work' | 'break';
 
+const CONFIG_STORAGE_KEY = 'metronome-config';
+
+/** Allowed integer range per numeric setting; mirrors the UI input limits. */
+const NUMERIC_LIMITS = {
+	bpm: [30, 300],
+	bpmIncreasePerRound: [0, 50],
+	beatsPerMeasure: [1, 16],
+	gapClickAudibleBars: [1, 16],
+	gapClickSilentBars: [1, 16],
+	workSeconds: [0, 3600],
+	breakSeconds: [5, 3600],
+	totalRounds: [1, 99]
+} as const;
+
+const BOOLEAN_KEYS = ['accentFirstBeat', 'gapClickEnabled', 'infiniteRounds'] as const;
+
+type NumericKey = keyof typeof NUMERIC_LIMITS;
+type BooleanKey = (typeof BOOLEAN_KEYS)[number];
+export type MetronomeConfig = Record<NumericKey, number> & Record<BooleanKey, boolean>;
+
 interface QueuedBeat {
 	beatInMeasure: number;
 	ctxTime: number;
@@ -52,6 +72,60 @@ export class Metronome {
 	#phaseEndsAtPerf = 0;
 	#phaseStartedAtPerf = 0;
 	#queuedBeats: QueuedBeat[] = [];
+
+	/** Snapshot of the user-editable settings (reading it tracks them reactively). */
+	get config(): MetronomeConfig {
+		return {
+			bpm: this.bpm,
+			bpmIncreasePerRound: this.bpmIncreasePerRound,
+			beatsPerMeasure: this.beatsPerMeasure,
+			accentFirstBeat: this.accentFirstBeat,
+			gapClickEnabled: this.gapClickEnabled,
+			gapClickAudibleBars: this.gapClickAudibleBars,
+			gapClickSilentBars: this.gapClickSilentBars,
+			workSeconds: this.workSeconds,
+			breakSeconds: this.breakSeconds,
+			totalRounds: this.totalRounds,
+			infiniteRounds: this.infiniteRounds
+		};
+	}
+
+	/**
+	 * Restore settings saved by `saveConfig()`. Unknown, missing or out-of-range
+	 * values are ignored so stale or corrupted storage can't break the UI.
+	 */
+	loadConfig(): void {
+		let saved: unknown;
+		try {
+			const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+			if (!raw) return;
+			saved = JSON.parse(raw);
+		} catch {
+			return;
+		}
+		if (typeof saved !== 'object' || saved === null) return;
+		const data = saved as Record<string, unknown>;
+
+		for (const key of Object.keys(NUMERIC_LIMITS) as NumericKey[]) {
+			const value = data[key];
+			const [min, max] = NUMERIC_LIMITS[key];
+			if (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max) {
+				this[key] = value;
+			}
+		}
+		for (const key of BOOLEAN_KEYS) {
+			const value = data[key];
+			if (typeof value === 'boolean') this[key] = value;
+		}
+	}
+
+	saveConfig(): void {
+		try {
+			localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(this.config));
+		} catch {
+			/* storage unavailable (private mode, quota) — ignore */
+		}
+	}
 
 	get isRunning(): boolean {
 		return this.phase !== 'idle';
